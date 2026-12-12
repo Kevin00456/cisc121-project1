@@ -48,7 +48,3 @@ A future version could show the previous shot beside the current prediction. Tha
 ## Wins
 
 The strongest feature is the connection between practice and the five-shot challenge. Practice lets the player see the effect of one change immediately. Challenge then tests whether the player can use that knowledge without the dotted guide.
-
-## Development credit
-
-OpenAI ChatGPT assisted with the project idea and generated the implementation, tests, captioned demonstration and initial documentation, including the reflection draft.
