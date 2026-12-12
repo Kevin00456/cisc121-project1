@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arc Lab • Basketball physics</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10121a;color:#fff;font:16px Arial,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px}
+header,.row,nav,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:24px}h1{margin:0;font:italic 900 32px Arial;letter-spacing:-2px}
+em{color:#ffa872}nav{padding:4px;background:#222532;border-radius:13px;gap:0}
+button{cursor:pointer;border:0;border-radius:10px;color:#bfc2d1;background:transparent;font:bold 15px Arial;padding:12px 18px}
+button:hover{color:white;background:#343847}button[aria-pressed=true]{background:#444859;color:white}
+article{display:grid;grid-template-columns:1fr 300px;gap:18px}
+aside,.panel,footer{background:#1d202c;border:1px solid #323544;border-radius:18px;overflow:hidden}
+aside{padding:22px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+h2{margin:0;font-size:21px}b{color:#ffae81;font-variant-numeric:tabular-nums}
+input{accent-color:#ff9960;cursor:pointer}input[type=range]{width:100%;margin:15px 0 0}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin:0 8px 0 0}
+small{color:#b5b8ca;font-size:14px}
+#shoot{background:#ffa06b;color:#171722;font-size:18px;width:100%;padding:16px}
+#shoot:hover{background:#ffba91}button:disabled{opacity:.55;cursor:default}
+canvas{display:block;width:100%}
+section{padding:17px 22px;min-height:89px}
+#hint{display:block;margin-top:6px;line-height:1.35}
+#reset{border:1px solid #454857}footer{margin-top:18px;padding:22px 0}
+footer div{text-align:center;flex:1;border-right:1px solid #383b48}
+footer div:last-child{border:none}strong{display:block;font-size:23px;margin-top:7px}
+@media(max-width:850px){article{grid-template-columns:1fr}main{padding:12px}header{margin-bottom:14px}h1{font-size:24px}button{padding:10px}footer{display:grid;grid-template-columns:1fr 1fr}}
+</style>
+<main>
+<header><h1>ARC <em>LAB</em></h1><nav><button id="practice" aria-pressed="true">Practice</button><button id="challenge" aria-pressed="false">Challenge</button></nav></header>
+<article>
+<div class="panel"><canvas width="1600" height="840" aria-label="Side view of the shot trajectory and hoop"></canvas>
+<section><div aria-live="polite"><h2 id="status">Find your arc</h2><small id="hint">Adjust the sliders to see how the flight path changes.</small></div><button id="reset">Reset</button></section></div>
+<aside>
+<h2 id="title">Shot settings</h2>
+<label><span class="row">Launch angle <b id="degrees"></b></span><input id="angle" type="range" min="25" max="75" value="52"></label>
+<label><span class="row">Power · speed <b id="velocity"></b></span><input id="speed" type="range" min="5" max="11" step=".1" value="7.8"></label>
+<label><span class="row">Distance <b id="metres"></b></span><input id="distance" type="range" min="2" max="8" step=".1" value="5"></label>
+<label><input type="checkbox" id="preview" checked>Show predicted path</label>
+<button id="shoot" disabled>Shoot ↗</button>
+</aside></article>
+<footer><div><small>Made / attempts</small><strong id="score">0 / 0</strong></div><div><small>Accuracy</small><strong id="percent">—</strong></div><div><small>Peak height</small><strong id="peak"></strong></div><div><small>Time to floor</small><strong id="time"></strong></div></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id), c=document.querySelector('canvas').getContext('2d');
+c.scale(2,2);
+const sliders=['angle','speed','distance'].map(el), rounds=[4,6,3,7,5];
+let shot, distance, hard=false, busy=false, attempts=0, makes=0, version=0;
+function line(x,y,u,v,color,width=1){
+ c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.strokeStyle=color;c.lineWidth=width;c.stroke()
+}
+function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+function dot(x,y,r,color){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill()}
+function scene(){
+ const sky=c.createLinearGradient(0,0,0,360);
+ sky.addColorStop(0,'#49387b');sky.addColorStop(.53,'#db7481');sky.addColorStop(1,'#ffbc73');
+ box(0,0,800,420,sky);
+ dot(540,234,92,'#ffad772d');dot(540,234,70,'#ffbd7938');dot(540,234,53,'#ffdb97');
+ for(let i=0;i<48;i++)dot(i*137%800,i*83%145,0.9,'#ffffff75');
+ for(let layer=0;layer<2;layer++){
+  const ink=layer?'#332b50':'#70436a';
+  for(let i=0;i<27;i++){
+   const x=i*34-layer*18,y=208+(i*71+layer*47)%89+layer*39;
+   box(x,y,35,370-y,ink);box(x+7,y-8,14,10,ink);
+   if(i%4===0)box(x+11,y-28,2,24,ink);
+   for(let j=0;j<9;j++)if((i+j)%3)box(x+6+j%3*9,y+9+Math.floor(j/3)*12,4,5,'#ffca884d')
+  }
+ }
+ for(let i=0;i<=800;i+=80)box(i,293,3,72,'#201e36');
+ for(let i=0;i<4;i++)line(0,295+17*i,800,295+17*i,'#201e36',2);
+ box(0,359,800,61,'#a55854');box(0,359,800,6,'#ffd19b');
+ for(let i=-2;i<15;i++)line(i*65,365,i*78-80,420,'#784252');
+ line(0,390,800,390,'#ffc89d',2);
+}
+function draw(frame=0){
+ if(!shot)return;
+ scene();
+ // A single scale for both axes preserves the launch angle.
+ const s=Math.min(78,308/shot.peak,660/distance,740/shot.path[120][0],470/Math.max(0.01,shot.path[120][0]-distance)), rim=Math.min(694,780-(shot.path[120][0]-distance)*s), start=rim-distance*s;
+ const Y=h=>365-h*s, y=Y(3.05), r=.23*s;
+ box(rim+44,y-42,8,407-y,'#201e36');box(rim+r+3,y-68,7,85,'#fff2da');box(rim+r+10,y-32,37-r,7,'#201e36');
+ for(let i=0;i<=6;i++){
+  const x=rim-r+2*r*i/6;
+  line(x,y,rim+(x-rim)*.6,y+1.55*r,'#fff6dc',1.5);
+  line(x,y,rim-(x-rim)*.6,y+1.55*r,'#fff6dcb5',1.2)
+ }
+ line(rim-r,y,rim+r,y,'#ff5429',5);
+ c.font='bold 14px Arial';c.fillStyle='#fff';c.textAlign='center';
+ c.fillText('3.05 m',rim+62,y-48);
+ line(start,379,rim,379,'#fff5d9',1.5);
+ for(const x of [start,rim])line(x,373,x,385,'#fff5d9',2);
+ c.fillText(distance.toFixed(1)+' m',(start+rim)/2,409);
+ line(start,365,start,Y(2),'#fff5db88',2);
+ if(el('preview').checked||frame){
+  for(let i=0;i<=(el('preview').checked?120:frame);i+=2){
+   const [x,h]=shot.path[i];
+   dot(start+x*s,Y(h),2.6,i<=frame?'#ff993d':'#fff9e8')
+  }
+ }
+ const [x,h]=shot.path[frame], size=.12*s;
+ c.save();c.translate(start+x*s,Y(h));c.rotate(-x*2);
+ dot(0,0,size+1.5,'#271930');dot(0,0,size,'#ff8737');
+ line(-size,0,size,0,'#442232',1.4);line(0,-size,0,size,'#442232',1.4);
+ for(const sign of [-1,1]){
+  c.beginPath();c.moveTo(sign*size*.75,-size*.7);c.quadraticCurveTo(0,0,sign*size*.75,size*.7);c.stroke()
+ }
+ c.restore()
+}
+function message(title,hint){el('status').textContent=title;el('hint').textContent=hint}
+function lock(){
+ sliders.forEach((item,i)=>item.disabled=busy||(hard&&i===2));
+ el('preview').disabled=hard||busy;
+ for(const id of ['reset','practice','challenge'])el(id).disabled=busy;
+ el('shoot').disabled=busy||!shot
+}
+async function update(){
+ const request=++version;
+ const [a,v,d]=sliders.map(item=>Number(item.value));
+ distance=d;shot=null;lock();
+ el('degrees').textContent=a+'°';el('velocity').textContent=v.toFixed(1)+' m/s';el('metres').textContent=d.toFixed(1)+' m';
+ try{
+  const response=await fetch('/shot?angle='+a+'&speed='+v+'&distance='+d);
+  const data=await response.json();
+  if(request!==version)return;
+  shot=data;
+  el('peak').textContent=shot.peak.toFixed(2)+' m';
+  el('time').textContent=shot.duration.toFixed(2)+' s';
+  draw();lock()
+ }catch(error){if(request===version)message('Connection lost','Restart main.py and open the new local address.')}
+}
+function stats(){
+ el('score').textContent=makes+' / '+attempts;
+ el('percent').textContent=attempts?Math.round(100*makes/attempts)+'%':'—'
+}
+function reset(mode){
+ hard=mode;attempts=makes=0;stats();
+ el('practice').setAttribute('aria-pressed',!hard);el('challenge').setAttribute('aria-pressed',hard);
+ el('preview').checked=!hard;
+ sliders.forEach(item=>item.value=item.defaultValue);
+ if(hard)el('distance').value=rounds[0];
+ el('title').textContent=hard?'Shot 1 of 5':'Shot settings';
+ el('shoot').textContent='Shoot ↗';
+ if(hard)message('Five shots, five distances','Choose your angle and speed without a preview.');
+ else message('Find your arc','Adjust the sliders to see how the flight path changes.');
+ update()
+}
+function shoot(){
+ if(hard&&attempts===5){reset(true);return}
+ busy=true;lock();message('In flight…','Gravity pulls the ball down as it moves forward.');
+ const begin=performance.now();
+ function animate(now){
+  const frame=Math.max(0,Math.min(120,Math.floor((now-begin)*120/(1000*shot.duration))));
+  draw(frame);
+  if(frame<120){requestAnimationFrame(animate);return}
+  attempts++;if(shot.made)makes++;stats();
+  message(shot.result,shot.hint);
+  busy=false;
+  if(hard&&attempts<5){
+   el('distance').value=rounds[attempts];
+   el('title').textContent='Shot '+(attempts+1)+' of 5';
+   message('Last shot • '+shot.result,'Next distance is '+rounds[attempts]+' m. Adjust your speed.');
+   update()
+  }else{
+   if(hard){
+    message('Final score • '+makes+' / 5','Last shot • '+shot.result);
+    el('shoot').textContent='Play again'
+   }
+   draw();lock()
+  }
+ }
+ requestAnimationFrame(animate)
+}
+sliders.forEach(item=>item.oninput=update);
+el('preview').onchange=()=>draw();
+el('practice').onclick=()=>reset(false);
+el('challenge').onclick=()=>reset(true);
+el('reset').onclick=()=>reset(hard);
+el('shoot').onclick=shoot;
+reset(false)
+</script></html>
